@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Deterministic stdlib-only verifier for Erdős Problem #711 Golomb-ruler Hall obstructions.
+"""Deterministic stdlib-only Gate-0 verifier for Erdős Problem #711 (v0.2.0).
 
-Verifies:
-  1. All 10 explicit Hall-deficient windows in data/witnesses.json:
-     - Exact arbitrary-precision integer divisibility of a + j by every k in S
-       across the entire consecutive window j in {0, ..., t - 1}, confirming the
-       exact set of hit positions H satisfies |H| < |S| (proving f(n, a-1) >= t + 2,
-       hence M(n) >= t + 2 by Hall's Marriage Theorem).
-     - Independent full bipartite maximum-matching check on small witnesses
-       (n = 27: matching = 26 < 27; n = 39: matching = 38 < 39).
-  2. Exact verification of the finite algebraic hypotheses of the unconditional
-     Golomb-ruler + primorial-wheel theorem M(n) >= 4n - 204 * 47# + 5 for all
-     n >= 101 * 47# + 1 (X = {0, 1, 4, 10, 18, 23, 25}, |X - X| = 43 > 42 = 2|X| + |X + X|,
-     max |d1 - d2| = 50, every prime <= 50 divides 47#, and exact window margin constants
-     min(y - 3x) = -75, min(3y - x) = -25).
-
-Uses exact integer arithmetic only and raises explicit SystemExit codes (never bare assert).
+Independently verifies (using exact integer/rational arithmetic only, no bare assert):
+  1. All 63 mixed-radix 4-cluster CRT witnesses in data/rows.json across three
+     explicit universal doubling tiers strictly surpassing the 3-hit 4n barrier
+     and prior EPAD frontier 7z48yu (15(n+1)/4):
+       - Tier 1: M(n) >= 4(n + 1)      for all n >= 26500  (18 rows, B3 = 6)
+       - Tier 2: M(n) >= 17(n + 1)/4   for all n >= 49000  (18 rows, B3 = 8)
+       - Tier 3: M(n) >= 9(n + 1)/2    for all n >= 74000  (27 rows, B3 = 8)
+     For every row, verifies:
+       - Strictly increasing offsets d in [0, 864*B3 - 1],
+       - Complete prime-power factorization D + d = u * prod(p^e) with p prime,
+         p <= 864*B3 - 1, and cofactor u having no prime divisor <= 864*B3 - 1,
+       - Exact CRT congruence compatibility (c_p + r_d) % p^e == 0 for every prime power,
+       - Exact 4-hit window containment 1 <= r_d <= k and r_d + 3*k < 5*D <= r_d + 4*k,
+       - Independent recomputation of the exact hit union H and strict Hall deficiency
+         |H_actual| <= hBound(B3) < |S|,
+       - Exact doubling coverage of [N0, 2*N0 - 1] with num * (n_hi + 1) <= den * L.
+  2. Exact finite checks of the 3-hit impossibility barrier (Theorem 1) and the
+     general elementary r-cluster base-(r+1) construction (Theorem 5) for r = 2..5.
+  3. Direction-aware --self-test invoking the real verification functions on planted
+     violations (exit 10 + VIOLATION:) and restored positive control (exit 0 + CONTROL_OK).
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -26,310 +32,371 @@ import os
 import sys
 
 VIOLATION_EXIT = 10
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_PATH = os.path.join(HERE, "data", "rows.json")
+CONSTANTS_PATH = os.path.join(HERE, "constants.json")
 
 
-def is_prime(m):
-    if m < 2:
+def build_prime_sieve(limit):
+    s = [True] * (limit + 1)
+    s[0] = False
+    if limit >= 1:
+        s[1] = False
+    p = 2
+    while p * p <= limit:
+        if s[p]:
+            for j in range(p * p, limit + 1, p):
+                s[j] = False
+        p += 1
+    return s
+
+
+PRIME_SIEVE = build_prime_sieve(146689)
+
+
+def is_prime(n):
+    if 0 <= n <= 146689:
+        return PRIME_SIEVE[n]
+    if n < 2:
         return False
-    if m % 2 == 0:
-        return m == 2
+    if n % 2 == 0:
+        return n == 2
     d = 3
-    while d * d <= m:
-        if m % d == 0:
+    while d * d <= n:
+        if n % d == 0:
             return False
         d += 2
     return True
 
 
-def max_bipartite_matching(n, a, t):
-    """Exact maximum matching between moduli {1..n} and positions {a, ..., a+t-1}."""
-    adj = [[] for _ in range(n + 1)]
-    for k in range(1, n + 1):
-        rem = a % k
-        j = 0 if rem == 0 else (k - rem)
-        while j < t:
-            adj[k].append(j)
-            j += k
-    match_r = [-1] * t
-
-    def dfs(u, vis):
-        for v in adj[u]:
-            if not vis[v]:
-                vis[v] = True
-                if match_r[v] == -1 or dfs(match_r[v], vis):
-                    match_r[v] = u
-                    return True
-        return False
-
-    matched = 0
-    for k in range(n, 0, -1):
-        vis = [False] * t
-        if dfs(k, vis):
-            matched += 1
-    return matched
+def x_shift(d):
+    q1 = d // 12
+    a1 = q1 % 6
+    q2 = q1 // 6
+    a2 = q2 % 12
+    a3 = q2 // 12
+    return 12 * a1 + 216 * a2 + 1728 * a3
 
 
-def verify_witness(entry):
-    label = entry["label"]
-    n = int(entry["n"])
-    t = int(entry["t"])
-    mlb = int(entry["M_lower_bound"])
-    if mlb != t + 2:
-        return False, f"{label}: M_lower_bound {mlb} != t + 2 ({t + 2})"
+def h_bound(B3):
+    return 6 * (8 * B3 + 4) + 12 * (6 * B3 + 6) + 438 + 52 * B3
 
-    a_str = entry["a"]
-    if not isinstance(a_str, str) or not a_str.isdigit():
-        return False, f"{label}: invalid positive integer string for a"
-    a = int(a_str)
-    if a <= 0:
-        return False, f"{label}: a must be positive"
 
-    S = entry["S"]
-    if not isinstance(S, list) or len(S) < 2:
-        return False, f"{label}: invalid Hall set S"
-    if len(S) != len(set(S)) or min(S) < 1 or max(S) > n:
-        return False, f"{label}: S must contain distinct integers in [1, {n}]"
+def verify_row(row, expected_B3):
+    B3 = int(row["B3"])
+    if B3 != expected_B3 or B3 < 1:
+        return False, f"unexpected B3={B3} (expected {expected_B3})"
+    D = int(row["D"])
+    L = int(row["L"])
+    n_lo = int(row["n_lo"])
+    n_hi = int(row["n_hi"])
+    d_max = 864 * B3 - 1
+    hb = h_bound(B3)
 
-    # Compute exact set of hit positions j in [0, t-1] such that some k in S divides a + j
-    H_computed = set()
-    for k in S:
-        rem = a % k
-        j = 0 if rem == 0 else (k - rem)
-        while j < t:
-            H_computed.add(j)
-            j += k
+    if D < 1728 * B3 + 2500:
+        return False, f"D={D} below safe threshold {1728 * B3 + 2500}"
+    if L != 5 * D:
+        return False, f"L={L} != 5*D ({5 * D})"
+    if n_lo != D + d_max:
+        return False, f"n_lo={n_lo} != D + d_max ({D + d_max})"
+    if n_hi < n_lo:
+        return False, f"empty row interval [{n_lo}, {n_hi}]"
+    if int(row["h_bound"]) != hb:
+        return False, f"recorded h_bound={row['h_bound']} != {hb}"
 
-    H_sorted = sorted(H_computed)
-    if len(H_sorted) >= len(S):
-        return False, f"{label}: Hall deficiency failed (|H|={len(H_sorted)} >= |S|={len(S)})"
-    if H_sorted != entry["H"]:
-        return False, f"{label}: recorded H mismatch (computed {len(H_sorted)} vs recorded {len(entry['H'])})"
+    res_map = {int(k): int(v) for k, v in row["res_map"].items()}
+    entries = row["entries"]
+    if len(entries) <= hb:
+        return False, f"row D={D}: |S|={len(entries)} <= hBound={hb}"
 
-    # For small n <= 50, also independently compute full bipartite matching across ALL 1..n
-    bm = None
-    if n <= 50:
-        bm = max_bipartite_matching(n, a, t)
-        if bm >= n:
-            return False, f"{label}: full bipartite matching succeeded ({bm} >= {n})"
+    prev_d = -1
+    H_actual = set()
+    for entry in entries:
+        d, pfs, u = int(entry[0]), entry[1], int(entry[2])
+        if d <= prev_d or d > d_max:
+            return False, f"row D={D}: offset d={d} out of order or > {d_max}"
+        prev_d = d
+        k = D + d
+        r = D - x_shift(d)
+        if not (1 <= r <= k and r + 3 * k < L <= r + 4 * k):
+            return False, f"row D={D}, d={d}: 4-hit window check failed (r={r}, k={k}, L={L})"
+
+        # Check cofactor u has no prime divisor <= d_max (valid since u < 383^2 = 146689)
+        if u != 1:
+            if not (d_max < u < 146689 and is_prime(u)):
+                return False, f"row D={D}, d={d}: invalid cofactor u={u}"
+        if k % u != 0:
+            return False, f"row D={D}, d={d}: u={u} does not divide k={k}"
+
+        rem = k // u
+        prev_p = 0
+        for pf in pfs:
+            p, e, q = int(pf[0]), int(pf[1]), int(pf[2])
+            if not (prev_p < p <= d_max and is_prime(p) and e >= 1 and p ** e == q):
+                return False, f"row D={D}, d={d}: invalid prime power ({p}, {e}, {q})"
+            prev_p = p
+            if rem % q != 0:
+                return False, f"row D={D}, d={d}: q={q} does not divide rem={rem}"
+            rem //= q
+            if p not in res_map:
+                return False, f"row D={D}, d={d}: prime p={p} missing from res_map"
+            if (res_map[p] + r) % q != 0:
+                return False, f"row D={D}, d={d}: CRT mismatch for p={p}, q={q}, c={res_map[p]}, r={r}"
+        if rem != 1:
+            return False, f"row D={D}, d={d}: leftover factor rem={rem} != 1"
+
+        H_actual.add(r)
+        H_actual.add(r + k)
+        H_actual.add(r + 2 * k)
+        H_actual.add(r + 3 * k)
+
+    if len(H_actual) > hb:
+        return False, f"row D={D}: |H_actual|={len(H_actual)} > hBound={hb}"
+    if len(H_actual) >= len(entries):
+        return False, f"row D={D}: Hall deficiency failed (|H|={len(H_actual)} >= |S|={len(entries)})"
 
     return True, {
-        "label": label,
-        "n": n,
-        "t": t,
-        "M_lb": mlb,
-        "S_size": len(S),
-        "H_size": len(H_sorted),
-        "ratio": mlb / n,
-        "gain_over_3n_17": mlb - (3 * n - 17),
-        "a_digits": len(a_str),
-        "bipartite_matching": bm,
+        "D": D,
+        "n_lo": n_lo,
+        "n_hi": n_hi,
+        "L": L,
+        "S_size": len(entries),
+        "H_actual": len(H_actual),
+        "h_bound": hb,
     }
 
 
-def verify_unconditional_theorem():
-    """Verify every finite algebraic hypothesis of the Golomb-ruler + 47# theorem."""
-    X = [0, 1, 4, 10, 18, 23, 25]
-    L = max(X)
-    sums = {x + y for x in X for y in X}
-    diffs = {y - x for x in X for y in X}
-    if len(X) != 7 or L != 25:
-        return False, "G7 ruler mismatch", None
-    if len(sums) != 28 or len(diffs) != 43:
-        return False, f"G7 sum/diff size mismatch: |X+X|={len(sums)}, |X-X|={len(diffs)}", None
-    h_bound = 2 * len(X) + len(sums)
-    if len(diffs) <= h_bound:
-        return False, f"G7 deficiency failed: {len(diffs)} <= {h_bound}", None
+def verify_tier(tier):
+    name = tier["name"]
+    num = int(tier["num"])
+    den = int(tier["den"])
+    N0 = int(tier["N0"])
+    B3 = int(tier["B3"])
+    rows = tier["rows"]
+    if not rows:
+        return False, f"tier {name}: empty rows list"
 
-    # Every prime <= 2L = 50 must divide W = 47#
-    primes_le_50 = [p for p in range(2, 2 * L + 1) if is_prime(p)]
-    W = 1
-    for p in primes_le_50:
-        W *= p
-    if primes_le_50[-1] != 47 or W != 614889782588491410:
-        return False, f"47# mismatch: {W}", None
-
-    # Verify exact minimum shift/tail bounds across all pairs (x, y) in X^2
-    min_y_minus_3x = min(y - 3 * x for x in X for y in X)
-    min_3y_minus_x = min(3 * y - x for x in X for y in X)
-    if min_y_minus_3x != -75 or min_3y_minus_x != -25:
-        return False, f"G7 min-margin mismatch: ({min_y_minus_3x}, {min_3y_minus_x})", None
-
-    # Verify pairwise coprimality directly at a concrete test point D = 101*W + 1
-    D_test = 101 * W + 1
-    moduli = [D_test + W * d for d in sorted(diffs)]
-    for i in range(len(moduli)):
-        for j in range(i + 1, len(moduli)):
-            if math.gcd(moduli[i], moduli[j]) != 1:
-                return False, f"pairwise coprimality failed at test D={D_test}", None
-
-    return True, "THEOREM_HYPOTHESES_OK", {
-        "W": W,
-        "g7_diffs": len(diffs),
-        "g7_H_bound": h_bound,
-        "c_mult_W": 204,
-        "n0_mult_W": 101,
-    }
-
-
-def verify_all(data_dir):
-    ok_th, msg_th, th_info = verify_unconditional_theorem()
-    if not ok_th:
-        return False, msg_th, None
-
-    with open(os.path.join(data_dir, "witnesses.json"), "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    results = []
-    for entry in data["witnesses"]:
-        ok, info = verify_witness(entry)
+    cur = N0
+    target = 2 * N0 - 1
+    stats = []
+    for idx, row in enumerate(rows):
+        ok, info = verify_row(row, B3)
         if not ok:
-            return False, info, None
-        results.append(info)
+            return False, f"tier {name} row {idx}: {info}"
+        if info["n_lo"] > cur:
+            return False, f"tier {name} row {idx}: coverage gap at n={cur} (row starts at {info['n_lo']})"
+        if num * (info["n_hi"] + 1) > den * info["L"]:
+            return False, (
+                f"tier {name} row {idx}: slope failed "
+                f"{num}*({info['n_hi']}+1)={num * (info['n_hi'] + 1)} > {den}*{info['L']}={den * info['L']}"
+            )
+        cur = max(cur, info["n_hi"] + 1)
+        stats.append(info)
 
-    by_label = {r["label"]: r for r in results}
-    if "MIN_N" not in by_label or "CAP_100000" not in by_label or "BASELINE_N27" not in by_label:
-        return False, "missing required witness labels", None
+    if cur <= target:
+        return False, f"tier {name}: doubling range [{N0}, {target}] not covered (stopped at {cur - 1})"
 
-    return True, "ALL_VERIFIED", {
-        "witnesses": results,
-        "by_label": by_label,
-        "theorem": th_info,
+    return True, {
+        "name": name,
+        "num": num,
+        "den": den,
+        "N0": N0,
+        "B3": B3,
+        "row_count": len(rows),
+        "cover_hi": cur - 1,
+        "target_hi": target,
+        "min_S": min(s["S_size"] for s in stats),
+        "max_H_actual": max(s["H_actual"] for s in stats),
+        "h_bound": h_bound(B3),
+        "min_ratio_float": min(s["L"] / (s["n_hi"] + 1) for s in stats),
     }
 
 
-def run_self_test(data_dir, planted_only=False):
-    with open(os.path.join(data_dir, "witnesses.json"), "r", encoding="utf-8") as f:
-        data = json.load(f)
+def verify_structural_claims():
+    # 1. Spot-check Theorem 1 (3-hit impossibility barrier) on boundary cases
+    for n in (1, 2, 10, 27, 103, 463, 26500):
+        L = 4 * (n + 1)
+        for m in (0, 1, n - 1, n, 3 * n + 5):
+            for k in (1, max(1, n // 2), n):
+                first = (m // k + 1) * k
+                hits = [first + j * k for j in range(4)]
+                if not all(m < x < m + L and x % k == 0 for x in hits):
+                    return False, f"3-hit barrier check failed at n={n}, m={m}, k={k}"
 
-    # Planted fault 1: shift starting point a -> a + 1 on MIN_N (n=401), breaking CRT alignment
-    bad1 = json.loads(json.dumps(data["witnesses"][2]))
-    bad1["a"] = str(int(bad1["a"]) + 1)
-    ok1, msg1 = verify_witness(bad1)
+    # 2. Verify Theorem 5 (general r-cluster base-(r+1) hit-set bound) for r = 2..5
+    for r in (2, 3, 4, 5):
+        B = r + 1
+        total = B ** r
+        clusters = [set() for _ in range(r)]
+        for idx in range(total):
+            rem = idx
+            d_val = 0
+            x_val = 0
+            pB = 1
+            for i in range(r):
+                a_i = rem % B
+                rem //= B
+                d_val += a_i * pB
+                x_val += i * a_i * pB
+                pB *= B
+            for j in range(r):
+                clusters[j].add(j * d_val - x_val)
+        max_cluster = max(len(c) for c in clusters)
+        bound = B ** (r - 1)
+        if max_cluster > bound:
+            return False, f"r={r}: cluster size {max_cluster} > B^(r-1)={bound}"
+        if sum(len(c) for c in clusters) >= total:
+            return False, f"r={r}: total hits {sum(len(c) for c in clusters)} >= B^r={total}"
+    return True, "structural checks passed (barrier + r=2..5 base-(r+1) clusters)"
+
+
+def verify_all(data):
+    ok_s, msg_s = verify_structural_claims()
+    if not ok_s:
+        return False, msg_s, []
+    tier_results = []
+    for tier in data["tiers"]:
+        ok, info = verify_tier(tier)
+        if not ok:
+            return False, info, tier_results
+        tier_results.append(info)
+    return True, "all tiers verified", tier_results
+
+
+def run_self_test(data):
+    # Planted violation 1: corrupt residue map entry in tier 0 row 0 -> must fail in verify_row
+    bad_row = copy.deepcopy(data["tiers"][0]["rows"][0])
+    first_p = next(iter(bad_row["res_map"].keys()))
+    bad_row["res_map"][first_p] = int(bad_row["res_map"][first_p]) + 1
+    ok1, msg1 = verify_row(bad_row, int(data["tiers"][0]["B3"]))
     if ok1:
-        print("SELF_TEST_ERROR: shifted-a planted fault was NOT rejected!", file=sys.stderr)
-        raise SystemExit(2)
+        print("SELF_TEST_ERROR: planted residue corruption unexpectedly passed", file=sys.stderr)
+        return 1
+    print(f"VIOLATION: planted_residue_corruption -> {msg1}")
 
-    # Planted fault 2: lengthen window t -> t + 100 on BASELINE_N27 so every k in S gets an extra hit
-    bad2 = json.loads(json.dumps(data["witnesses"][0]))
-    bad2["t"] = bad2["t"] + 100
-    bad2["M_lower_bound"] = bad2["t"] + 2
-    ok2, msg2 = verify_witness(bad2)
+    # Planted violation 2: tighten slope numerator 4 -> 5 on tier 0 -> must fail in verify_tier
+    bad_slope_tier = copy.deepcopy(data["tiers"][0])
+    bad_slope_tier["num"] = int(bad_slope_tier["num"]) + 1
+    ok2, msg2 = verify_tier(bad_slope_tier)
     if ok2:
-        print("SELF_TEST_ERROR: lengthened-window planted fault was NOT rejected!", file=sys.stderr)
-        raise SystemExit(2)
+        print("SELF_TEST_ERROR: planted slope tightening unexpectedly passed", file=sys.stderr)
+        return 1
+    print(f"VIOLATION: planted_slope_tightening -> {msg2}")
 
-    if planted_only:
-        print(f"VIOLATION: planted shift fault detected: {msg1}")
-        print(f"VIOLATION: planted window-length fault detected: {msg2}")
-        raise SystemExit(VIOLATION_EXIT)
+    # Planted violation 3: drop middle row to create doubling coverage gap -> must fail in verify_tier
+    bad_gap_tier = copy.deepcopy(data["tiers"][0])
+    bad_gap_tier["rows"].pop(5)
+    ok3, msg3 = verify_tier(bad_gap_tier)
+    if ok3:
+        print("SELF_TEST_ERROR: planted coverage gap unexpectedly passed", file=sys.stderr)
+        return 1
+    print(f"VIOLATION: planted_coverage_gap -> {msg3}")
 
-    ok_ctrl, msg_ctrl, _ = verify_all(data_dir)
+    # Positive control: restore original tier 0 and verify it passes
+    ok_ctrl, ctrl_info = verify_tier(data["tiers"][0])
     if not ok_ctrl:
-        print(f"SELF_TEST_ERROR: positive control failed: {msg_ctrl}", file=sys.stderr)
-        raise SystemExit(2)
-
-    print(f"VIOLATION: [expected planted-fault catch 1] {msg1}")
-    print(f"VIOLATION: [expected planted-fault catch 2] {msg2}")
-    print("CONTROL_OK: all 10 Hall-deficient windows and theorem hypotheses verified cleanly.")
+        print(f"SELF_TEST_ERROR: positive control failed: {ctrl_info}", file=sys.stderr)
+        return 1
+    print(
+        f"CONTROL_OK: tier={ctrl_info['name']} rows={ctrl_info['row_count']} "
+        f"cover=[{ctrl_info['N0']},{ctrl_info['cover_hi']}] "
+        f"min_ratio={ctrl_info['min_ratio_float']:.6f}"
+    )
     return 0
 
 
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+def run_planted_fault(data):
+    bad_tier = copy.deepcopy(data["tiers"][0])
+    bad_tier["num"] = int(bad_tier["num"]) + 1
+    ok, msg = verify_tier(bad_tier)
+    if ok:
+        print("ERROR: planted fault was not rejected", file=sys.stderr)
+        return 1
+    print(f"VIOLATION: {msg}")
+    return VIOLATION_EXIT
 
 
-def build_constants(base_dir, summary):
-    script_path = os.path.abspath(__file__)
-    script_hash = sha256_file(script_path)
-    data_hash = sha256_file(os.path.join(base_dir, "data", "witnesses.json"))
-    m = summary["by_label"]
-    th = summary["theorem"]
+def emit_constants(tier_results):
+    with open(os.path.abspath(__file__), "rb") as f:
+        script_sha = hashlib.sha256(f.read()).hexdigest()
+    with open(DATA_PATH, "rb") as f:
+        data_sha = hashlib.sha256(f.read()).hexdigest()
 
-    return {
-        "problem_number": 711,
-        "witness_count": len(summary["witnesses"]),
-        "baseline_n27_M": m["BASELINE_N27"]["M_lb"],
-        "ext_n39_M": m["EXT_3DIV_N39"]["M_lb"],
-        "min_beat_n": m["MIN_N"]["n"],
-        "min_beat_M": m["MIN_N"]["M_lb"],
-        "min_beat_gain": m["MIN_N"]["gain_over_3n_17"],
-        "min_beat_ratio_5dp": f"{m['MIN_N']['ratio']:.5f}",
-        "cap_500_n": m["CAP_500"]["n"],
-        "cap_500_M": m["CAP_500"]["M_lb"],
-        "cap_1000_n": m["CAP_1000"]["n"],
-        "cap_1000_M": m["CAP_1000"]["M_lb"],
-        "cap_1000_ratio_5dp": f"{m['CAP_1000']['ratio']:.5f}",
-        "cap_2000_n": m["CAP_2000"]["n"],
-        "cap_2000_M": m["CAP_2000"]["M_lb"],
-        "cap_5000_n": m["CAP_5000"]["n"],
-        "cap_5000_M": m["CAP_5000"]["M_lb"],
-        "cap_10000_n": m["CAP_10000"]["n"],
-        "cap_10000_M": m["CAP_10000"]["M_lb"],
-        "cap_10000_gain": m["CAP_10000"]["gain_over_3n_17"],
-        "cap_50000_n": m["CAP_50000"]["n"],
-        "cap_50000_M": m["CAP_50000"]["M_lb"],
-        "cap_100000_n": m["CAP_100000"]["n"],
-        "cap_100000_M": m["CAP_100000"]["M_lb"],
-        "cap_100000_gain": m["CAP_100000"]["gain_over_3n_17"],
-        "cap_100000_ratio_5dp": f"{m['CAP_100000']['ratio']:.5f}",
-        "cap_100000_4n_gap": 4 * m["CAP_100000"]["n"] - m["CAP_100000"]["M_lb"],
-        "primorial_47": th["W"],
-        "theorem_c_mult": th["c_mult_W"],
-        "theorem_n0_mult": th["n0_mult_W"],
-        "g7_diffs": th["g7_diffs"],
-        "g7_H_bound": th["g7_H_bound"],
-        "witnesses_sha256_short": data_hash[:16],
-        "verify_sha256_short": script_hash[:16],
-        "script_sha256": script_hash,
+    by_name = {t["name"]: t for t in tier_results}
+    t4 = by_name["four_linear"]
+    t17 = by_name["seventeen_quarters"]
+    t9 = by_name["nine_halves"]
+
+    consts = {
+        "script_sha256": script_sha,
+        "rows_json_sha256_short": data_sha[:16],
+        "total_rows": t4["row_count"] + t17["row_count"] + t9["row_count"],
+        "tier4_N0": t4["N0"],
+        "tier4_rows": t4["row_count"],
+        "tier4_cover_hi": t4["cover_hi"],
+        "tier4_target_hi": t4["target_hi"],
+        "tier4_S": t4["min_S"],
+        "tier4_H_bound": t4["h_bound"],
+        "tier4_H_actual_max": t4["max_H_actual"],
+        "tier17_4_N0": t17["N0"],
+        "tier17_4_rows": t17["row_count"],
+        "tier17_4_cover_hi": t17["cover_hi"],
+        "tier17_4_target_hi": t17["target_hi"],
+        "tier17_4_S": t17["min_S"],
+        "tier17_4_H_bound": t17["h_bound"],
+        "tier17_4_H_actual_max": t17["max_H_actual"],
+        "tier9_2_N0": t9["N0"],
+        "tier9_2_rows": t9["row_count"],
+        "tier9_2_cover_hi": t9["cover_hi"],
+        "tier9_2_target_hi": t9["target_hi"],
+        "tier9_2_S": t9["min_S"],
+        "tier9_2_H_bound": t9["h_bound"],
+        "tier9_2_H_actual_max": t9["max_H_actual"],
     }
+    with open(CONSTANTS_PATH, "w", encoding="utf-8") as f:
+        json.dump(consts, f, indent=2, sort_keys=True)
+        f.write("\n")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Verify Erdős #711 Golomb-ruler Hall obstructions.")
-    parser.add_argument("--data-dir", default=None, help="Path to data directory (default: ./data)")
-    parser.add_argument("--self-test", action="store_true", help="Run planted-fault negative controls + positive control")
-    parser.add_argument("--planted-fault", action="store_true", help="Run planted-fault negative control and exit 10")
-    parser.add_argument("--write-constants", action="store_true", help="Write constants.json alongside verify.py")
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser(description="Gate-0 verifier for Erdős #711 v0.2.0")
+    ap.add_argument("--self-test", action="store_true", help="Run direction-aware planted faults + positive control")
+    ap.add_argument("--planted-fault", action="store_true", help="Run single planted violation (exits 10)")
+    ap.add_argument("--write-constants", action="store_true", help="Write constants.json after verification")
+    args = ap.parse_args()
 
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = args.data_dir or os.path.join(base_dir, "data")
+    if not os.path.isfile(DATA_PATH):
+        print(f"VIOLATION: missing data file {DATA_PATH}", file=sys.stderr)
+        sys.exit(VIOLATION_EXIT)
 
-    if args.planted_fault:
-        run_self_test(data_dir, planted_only=True)
+    with open(DATA_PATH, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
     if args.self_test:
-        raise SystemExit(run_self_test(data_dir, planted_only=False))
+        sys.exit(run_self_test(data))
+    if args.planted_fault:
+        sys.exit(run_planted_fault(data))
 
-    ok, msg, summary = verify_all(data_dir)
+    ok, msg, tier_results = verify_all(data)
     if not ok:
         print(f"VIOLATION: {msg}", file=sys.stderr)
-        raise SystemExit(VIOLATION_EXIT)
+        sys.exit(VIOLATION_EXIT)
 
-    print("=== Erdős #711 Deterministic Exact Verification ===")
-    print("Unconditional G7 + 47# theorem hypotheses verified: |X-X|=43 > 42=2|X|+|X+X|, W=47#=614889782588491410.")
-    print(f"Verified {len(summary['witnesses'])} explicit Hall-deficient windows:")
-    for r in summary["witnesses"]:
-        bm_str = f"  full_matching={r['bipartite_matching']}<{r['n']}" if r["bipartite_matching"] is not None else ""
+    for tr in tier_results:
+        slope_float = tr["num"] / tr["den"]
         print(
-            f"  {r['label']:13s} n={r['n']:6d} t={r['t']:6d} => M(n)>={r['M_lb']:6d} "
-            f"(ratio={r['ratio']:.5f}, vs 3n-17={r['gain_over_3n_17']:+7d}) "
-            f"|S|={r['S_size']:2d}>|H|={r['H_size']:2d}{bm_str}"
+            f"PASS tier={tr['name']}: slope={tr['num']}/{tr['den']} ({slope_float:.4f}), "
+            f"N0={tr['N0']}, rows={tr['row_count']}, cover=[{tr['N0']},{tr['cover_hi']}] "
+            f"(target {tr['target_hi']}), |S|={tr['min_S']} > hBound={tr['h_bound']} "
+            f"(max |H_actual|={tr['max_H_actual']}), min L/(n+1)={tr['min_ratio_float']:.6f}"
         )
-    print("VERDICT: ALL_CHECKS_PASSED")
+    print(f"PASS structural: 3-hit barrier + r=2..5 base-(r+1) clusters")
 
     if args.write_constants:
-        consts = build_constants(base_dir, summary)
-        with open(os.path.join(base_dir, "constants.json"), "w", encoding="utf-8") as f:
-            json.dump(consts, f, indent=2, sort_keys=True)
-            f.write("\n")
-        print("Wrote constants.json.")
+        emit_constants(tier_results)
+        print(f"Wrote {CONSTANTS_PATH}")
+
+    print("ALL CHECKS PASSED (0 violations)")
 
 
 if __name__ == "__main__":

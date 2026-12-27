@@ -1,0 +1,13 @@
+{
+  "exit_code": 0,
+  "mem_limit": "2G",
+  "script": "verify.py",
+  "script_sha256": "ff586fe55bd5c56aa80bfcd9b7d9f7fd981fca9d8b316724a6c71b82ae47f150",
+  "status": "pass",
+  "stdout_bytes": 599,
+  "stdout_sha256": "52e0b22b689084dd140276c36708bb34b1dbb41c34019c733350d82a3d9a513b",
+  "stdout_tail": "PASS tier=four_linear: slope=4/1 (4.0000), N0=26500, rows=18, cover=[26500,58146] (target 52999), |S|=1567 > hBound=1566 (max |H_actual|=1511), min L/(n+1)=4.000000\nPASS tier=seventeen_quarters: slope=17/4 (4.2500), N0=49000, rows=18, cover=[49000,100569] (target 97999), |S|=1911 > hBound=1910 (max |H_actual|=1813), min L/(n+1)=4.250012\nPASS tier=nine_halves: slope=9/2 (4.5000), N0=74000, rows=27, cover=[74000,153129] (target 147999), |S|=1911 > hBound=1910 (max |H_actual|=1838), min L/(n+1)=4.500000\nPASS structural: 3-hit barrier + r=2..5 base-(r+1) clusters\nALL CHECKS PASSED (0 violations)\n",
+  "stdout_truncated": false,
+  "timeout_seconds": 10.0,
+  "wall_seconds": 1.781
+}

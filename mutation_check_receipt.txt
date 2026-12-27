@@ -1,0 +1,31 @@
+=== MUTATION 1: tighten threshold 26500 -> 26499 (uncovered base case) ===
+PASS source scan (heuristic pre-filter; 5 files, local imports included)
+FAIL lake build Erdos711.Cert4
+    ✖ [2291/2292] Building Erdos711.Cert4 (839ms)
+    error: Erdos711/Cert4.lean:12:60: omega could not prove the goal:
+    error: build failed
+FAIL axioms Erdos711.erdos_711_four_linear: None (out-of-band audit) (not checked: build failed or lake missing)
+INFO statement fidelity: not kernel-checked (no --bridge)
+RESULT: FAIL
+MUTATION_1_EXIT=1
+
+=== MUTATION 2: replace proof with sorry ===
+FAIL source scan (heuristic pre-filter; 5 files, local imports included)
+    banned: Erdos711/Cert4.lean:6: sorry
+PASS lake build Erdos711.Cert4
+PASS pinned packages (lake-manifest.json)
+PASS kernel replay (leanchecker) Erdos711.Cert4 Erdos711.Cert4A Erdos711.Cert4B Erdos711.Core Erdos711.MixedRadix4
+FAIL axioms Erdos711.erdos_711_four_linear: ['sorryAx'] (out-of-band audit) (non-standard axioms: sorryAx)
+INFO statement fidelity: not kernel-checked (no --bridge)
+RESULT: FAIL
+MUTATION_2_EXIT=1
+
+=== RESTORED POSITIVE CONTROL (Cert4.lean) ===
+PASS source scan (heuristic pre-filter; 5 files, local imports included)
+PASS lake build Erdos711.Cert4
+PASS pinned packages (lake-manifest.json)
+PASS kernel replay (leanchecker) Erdos711.Cert4 Erdos711.Cert4A Erdos711.Cert4B Erdos711.Core Erdos711.MixedRadix4
+PASS axioms Erdos711.erdos_711_four_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+INFO statement fidelity: not kernel-checked (no --bridge)
+RESULT: PASS
+CONTROL_EXIT=0

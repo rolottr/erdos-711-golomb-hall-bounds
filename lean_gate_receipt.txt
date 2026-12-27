@@ -1,0 +1,20 @@
+PASS source scan (heuristic pre-filter; 15 files, local imports included; upstream (--upstream-prefix) not scanned: Upstream/Erdos711.lean)
+PASS lake build Erdos711.Main Erdos711.UpstreamCheck
+PASS pinned packages (lake-manifest.json)
+PASS kernel replay (leanchecker) Erdos711.Cert17_4 Erdos711.Cert17_4A Erdos711.Cert17_4B Erdos711.Cert4 Erdos711.Cert4A Erdos711.Cert4B Erdos711.Cert9_2 Erdos711.Cert9_2A Erdos711.Cert9_2B Erdos711.Cert9_2C Erdos711.Core Erdos711.GeneralCluster Erdos711.Main Erdos711.MixedRadix4 Erdos711.UpstreamCheck Upstream.Erdos711
+PASS axioms Erdos711.four_hits_of_ge_four_mul_succ: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_four_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_seventeen_quarters: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_nine_halves: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_arbitrary_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_explicit_ladder: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.erdos_711_minimal_four_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.hasTuple_defs_agree: [] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.isMinimal_defs_agree: [] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.witness_hasTuple_small: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.witness_minimal_n1: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.upstream_explicit_ladder: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.upstream_minimal_four_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+PASS axioms Erdos711.UpstreamCheck.upstream_arbitrary_linear: ['Classical.choice', 'Quot.sound', 'propext'] (out-of-band audit)
+INFO statement fidelity: not kernel-checked (no --bridge)
+RESULT: PASS

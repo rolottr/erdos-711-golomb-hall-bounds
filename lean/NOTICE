@@ -1,0 +1,8 @@
+Upstream definitions in `Upstream/Erdos711.lean` (`HasDivisibleDistinctTuple`,
+`IsMinimalIntervalLength`) are vendored verbatim from Google DeepMind's
+`formal-conjectures` repository:
+
+  File:   FormalConjectures/ErdosProblems/711.lean
+  Commit: 7db2ea3b91bfbd0ab620215163e6c488bbb916d5 (2026-10-14)
+  URL:    https://github.com/google-deepmind/formal-conjectures/blob/7db2ea3b91bfbd0ab620215163e6c488bbb916d5/FormalConjectures/ErdosProblems/711.lean
+  License: Apache-2.0 (Copyright 2026 The Formal Conjectures Authors)

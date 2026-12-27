@@ -1,0 +1,17 @@
+For every integer $n\ge26500$ we obtain $M(n)>4(n+1)$, for every $n\ge49000$ we obtain $M(n)>17(n+1)/4$, and for every $n\ge74000$ we obtain $M(n)>9(n+1)/2$. These are explicit universal thresholds for Erdős #711, proved in Lean 4.
+
+**Partial result.** Let $f(n,m)$ be the least integer $L$ such that $(m,m+L)$ contains distinct integers $a_1,\ldots,a_n$ with $k\mid a_k$. Set $M(n)=\max_{m\ge0}f(n,m)$. For each $n$ in a stated range we exhibit a positive start $m$ and a failing length $L$ at least as large as the stated expression. Monotonicity then gives $M(n)\ge f(n,m)>L$. The proposed upper bound in part (i) is outside the scope of this submission.
+
+**Comparison.** Iban Ameztoy (EPAD 7z48yu) reached $15(n+1)/4$ for $n\ge463$ by finite constructions and doubling. Our slopes are larger and start later. We do not improve the starting points for those smaller slopes. Our previous submission t3xuf5 presented individual witnesses and a $4n-C$ bound.
+
+**Construction.** Once $L\ge4(n+1)$, the next four multiples of each $k\le n$, $k\ge1$, fit in the interval. This elementary pigeonhole barrier explains the move from three hits to four. Choose moduli $D+d$ with mixed-radix digits of sizes $(12,6,12,B)$, where $B=6$ or $8$. Write $d=a_0+12a_1+72a_2+864a_3$ and $x=12a_1+216a_2+1728a_3$. Compatible congruences place the hits in a window of length $5D$ at offsets $D-x+q(D+d)$ for $q=0,1,2,3$. Each value of $q$ cancels one digit. The first tier packs 1567 moduli into at most 1566 positions, and each higher tier packs 1911 into at most 1910. This violates Hall's necessary condition.
+
+The <!-- const:total_rows -->63<!-- /const --> rows cover $[N_0,2N_0-1]$ for each threshold $N_0$. An assignment for $N$ in the doubled interval would yield one for $\lfloor N/2\rfloor$ in the original interval by restricting to even moduli and dividing by two. Since $N+1\le2(\lfloor N/2\rfloor+1)$, induction preserves each slope.
+
+**Prior work.** Erdős–Pomerance (1980) already proved a superlinear lower bound for $f(n,n)$. Van Doorn (Integers 26, A7, arXiv:2601.16972) resolved part (ii). See also Kominers (arXiv:2607.10431) and Chen–Korsky (arXiv:2607.26450). The accompanying elementary construction for arbitrary fixed slopes is asymptotically weaker than these results. Other EPAD contributions include itsfinidi (z8dwud), jesus (n39ps7), Tony Montero Canete (vktcqp), Juan Beltran (nk2wbu), David Balsa (vg1v6c), thealex9817 (qdene6) and Ignacio Rosales (jzso1a).
+
+**Verification.** Run `./verify.sh` at the root of [v0.2.0](https://github.com/rolottr/erdos-711-golomb-hall-bounds/tree/v0.2.0) with Python 3.9+, Git and Elan. See `Erdos711.erdos_711_explicit_ladder` in `lean/Erdos711/Main.lean`. The two predicate bodies match the text of Formal Conjectures `711.lean` at `7db2ea3b` up to `Nat` versus `ℕ`. Lean proves equality by `rfl` between local copies. There is no matching upstream lower-bound theorem and no kernel bridge to one.
+
+The pre-release audit replayed the local Lean modules and found only the standard axioms. The mutation receipt records that lowering 26500 to 26499 caused `omega` to fail and inserting `sorry` triggered the source scan and axiom audit. The restored proof passed. Python independently checks the finite certificates.
+
+**AI involvement.** Under human direction, Gemini developed the construction, Lean proofs and verifier. Claude independently reviewed and reran checks. Codex prepared the release. No human peer review is claimed.
